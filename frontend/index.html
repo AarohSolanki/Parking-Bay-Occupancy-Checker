@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PS1: Parking Bay Occupancy Checker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            slate: {
+              850: '#151e2e',
+              950: '#0b1120',
+            },
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    .drop-active {
+      border-color: #38bdf8 !important;
+      background-color: rgba(56, 189, 248, 0.08) !important;
+    }
+    .card-transition {
+      transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+    }
+    .card-transition:hover {
+      transform: translateY(-2px);
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-200">
+  <!-- Top Header -->
+  <header class="sticky top-0 z-30 border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-sky-600 text-white flex items-center justify-center font-bold shadow-sm">
+          P
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold tracking-tight">
+            Parking Bay Occupancy Checker
+          </h1>
+          <p class="text-xs text-slate-500 dark:text-slate-400 hidden sm:block">
+            LAB-CLAHE Shadow Normalization &bull; MobileNetV3-Small &bull; Operator Review Console
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 sm:gap-3">
+        <span id="server-status-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
+          <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          Model Ready
+        </span>
+
+        <button
+          id="theme-toggle-btn"
+          type="button"
+          class="px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 transition"
+          title="Toggle light/dark theme"
+        >
+          Light Mode
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+    <!-- Batch Upload Zone -->
+    <section
+      id="drop-zone"
+      class="rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-6 sm:p-8 text-center transition-colors"
+    >
+      <div class="max-w-2xl mx-auto space-y-4">
+        <div class="mx-auto w-12 h-12 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+          </svg>
+        </div>
+
+        <div>
+          <h2 class="text-base sm:text-lg font-semibold">
+            Upload Parking Bay Snapshots for Batch Inspection
+          </h2>
+          <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">
+            Drag and drop cropped bay images here, browse files, or run the held-out demo suite.
+            Non-images, corrupted headers, and crops smaller than 32&times;32 px are safely rejected per file.
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-center gap-3 pt-1">
+          <label
+            for="file-input"
+            class="cursor-pointer inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-sky-600 hover:bg-sky-500 text-white shadow-sm transition"
+          >
+            <span>Select Bay Images</span>
+            <input id="file-input" type="file" multiple class="hidden" />
+          </label>
+
+          <button
+            id="load-demo-btn"
+            type="button"
+            class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-sm transition"
+          >
+            <span>Load Demo Held-Out Batch</span>
+          </button>
+
+          <button
+            id="clear-batch-btn"
+            type="button"
+            class="hidden inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 transition"
+          >
+            Clear Batch
+          </button>
+        </div>
+
+        <p id="upload-status" class="text-xs text-slate-500 dark:text-slate-400 min-h-[1rem]"></p>
+      </div>
+    </section>
+
+    <!-- Live KPI Summary Cards -->
+    <section aria-label="Live Batch Summary" class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="rounded-2xl border border-red-200 dark:border-red-900/60 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-red-600 dark:text-red-400">Occupied</span>
+          <span class="w-2.5 h-2.5 rounded-full bg-red-500"></span>
+        </div>
+        <div id="kpi-occupied" class="mt-2 text-3xl font-bold tabular-nums">0</div>
+        <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">P(occ) &ge; 0.75 or operator set</p>
+      </div>
+
+      <div class="rounded-2xl border border-emerald-200 dark:border-emerald-900/60 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Empty</span>
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+        </div>
+        <div id="kpi-empty" class="mt-2 text-3xl font-bold tabular-nums">0</div>
+        <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Available spaces ready</p>
+      </div>
+
+      <div class="rounded-2xl border border-amber-200 dark:border-amber-900/60 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">Uncertain</span>
+          <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span>
+        </div>
+        <div id="kpi-uncertain" class="mt-2 text-3xl font-bold tabular-nums">0</div>
+        <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">0.25 &lt; P &lt; 0.75 or high glare</p>
+      </div>
+
+      <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">Invalid Files</span>
+          <span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+        </div>
+        <div id="kpi-invalid" class="mt-2 text-3xl font-bold tabular-nums">0</div>
+        <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">Rejected by PIL validation</p>
+      </div>
+    </section>
+
+    <!-- Validation Error Banner -->
+    <section
+      id="error-banner"
+      class="hidden rounded-2xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/50 p-4 sm:p-5"
+    >
+      <div class="flex items-start gap-3">
+        <div class="mt-0.5 text-rose-600 dark:text-rose-400 shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z" />
+          </svg>
+        </div>
+        <div class="flex-1 min-w-0">
+          <h3 class="text-sm font-semibold text-rose-800 dark:text-rose-200">
+            Validation Rejected <span id="error-count-text">0</span> File(s) — Valid Bays Processed Normally
+          </h3>
+          <ul id="error-list" class="mt-2 space-y-1 text-xs sm:text-sm text-rose-700 dark:text-rose-300 list-disc list-inside"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Filter & Action Toolbar -->
+    <section
+      id="toolbar-section"
+      class="hidden flex flex-col md:flex-row md:items-center justify-between gap-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4"
+    >
+      <div class="flex flex-wrap items-center gap-2" role="tablist" aria-label="Filter bay predictions">
+        <button data-filter="all" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">
+          All (<span id="count-all">0</span>)
+        </button>
+        <button data-filter="occupied" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">
+          Occupied (<span id="count-occupied">0</span>)
+        </button>
+        <button data-filter="empty" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">
+          Empty (<span id="count-empty">0</span>)
+        </button>
+        <button data-filter="review" class="filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition">
+          Needs Review (Uncertain / Edited) (<span id="count-review">0</span>)
+        </button>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button
+          id="toggle-clahe-btn"
+          type="button"
+          class="px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 transition"
+        >
+          Preview: Original Crop
+        </button>
+
+        <button
+          id="export-json-btn"
+          type="button"
+          class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition"
+        >
+          <span>Export Audit Log (.json)</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Bay Prediction Cards Grid -->
+    <section id="cards-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"></section>
+
+    <!-- Empty State Placeholder -->
+    <section
+      id="empty-state"
+      class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-10 text-center"
+    >
+      <p class="text-sm font-medium text-slate-600 dark:text-slate-300">
+        No batch loaded yet.
+      </p>
+      <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+        Click <strong>Load Demo Held-Out Batch</strong> above to inspect held-out clear bays, shadow normalization, glare routing, an operator-correction edge case, and file validation.
+      </p>
+    </section>
+
+    <!-- Methodology Section -->
+    <section class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden">
+      <details class="group" open>
+        <summary class="cursor-pointer select-none px-5 py-4 flex items-center justify-between font-semibold text-sm sm:text-base hover:bg-slate-50 dark:hover:bg-slate-800/50 transition">
+          <span>Methodology: Shadow Normalization, Glare Routing &amp; Uncertainty Band</span>
+          <span class="text-xs text-slate-500 dark:text-slate-400 group-open:rotate-180 transition-transform">&#9660;</span>
+        </summary>
+        <div class="px-5 pb-5 pt-1 border-t border-slate-200 dark:border-slate-800 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
+          <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 space-y-1.5">
+            <h4 class="font-semibold text-slate-900 dark:text-slate-100">1. LAB-CLAHE Shadow Normalization</h4>
+            <p>
+              RGB images are converted to CIE <strong>LAB</strong> color space to isolate Lightness (<code>L</code>) from color channels (<code>a</code>, <code>b</code>).
+              <strong>CLAHE</strong> (<code>clipLimit=2.0</code>, <code>tileGridSize=(4, 4)</code>) equalizes local contrast on <code>L</code>, flattening harsh diagonal shadow boundaries while preserving vehicle rooflines, windshields, and painted bay lines.
+            </p>
+          </div>
+
+          <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 space-y-1.5">
+            <h4 class="font-semibold text-slate-900 dark:text-slate-100">2. Specular Glare Detection</h4>
+            <p>
+              Before contrast enhancement, pixels with high luminance (<code>L &gt; 240</code>) and low HSV saturation (<code>S &lt; 45</code>) are measured.
+              If specular glare exceeds <strong>30%</strong> of the bay and the model probability is borderline, the crop is annotated <code>"Glare detected"</code> and routed to <strong>Uncertain</strong>.
+            </p>
+          </div>
+
+          <div class="p-3.5 rounded-xl bg-slate-50 dark:border-slate-800 dark:bg-slate-800/60 space-y-1.5">
+            <h4 class="font-semibold text-slate-900 dark:text-slate-100">3. Uncertainty Band &amp; Operator Override</h4>
+            <p>
+              MobileNetV3-Small outputs <code>P(occupied)</code>: <code>&ge; 0.75</code> &rarr; <strong>Occupied</strong>, <code>&le; 0.25</code> &rarr; <strong>Empty</strong>, otherwise <strong>Uncertain</strong>.
+              Operators can override any card (e.g., dark cars in deep wet shadows) with instant KPI recalculation and JSON audit export.
+            </p>
+          </div>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
